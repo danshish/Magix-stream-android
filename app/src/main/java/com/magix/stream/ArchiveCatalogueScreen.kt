@@ -161,33 +161,61 @@ fun ArchiveCatalogueScreen(initialCategory: String = "Films") {
 }
 
 private fun searchInternetArchive(query: String): List<ArchiveTitle> {
-    val encoded = URLEncoder.encode(query, "UTF-8")
-    val endpoint = "https://archive.org/advancedsearch.php?q=$encoded" +
+    val fields = "identifier,title,year,creator,description"
+    val encodedQuery = URLEncoder.encode(query, "UTF-8")
+    val scrapeUrl = "https://archive.org/services/search/v1/scrape?q=$encodedQuery&fields=$fields&count=40"
+    val advancedUrl = "https://archive.org/advancedsearch.php?q=$encodedQuery" +
         "&fl%5B%5D=identifier&fl%5B%5D=title&fl%5B%5D=year&fl%5B%5D=creator&fl%5B%5D=description" +
-        "&rows=30&page=1&output=json"
-    val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
-        requestMethod = "GET"
-        connectTimeout = 12000
-        readTimeout = 18000
-        setRequestProperty("Accept", "application/json")
-        setRequestProperty("User-Agent", "MAGIX-Stream-Android")
-    }
-    try {
-        val body = connection.inputStream.bufferedReader().use { it.readText() }
-        val docs = JSONObject(body).optJSONObject("response")?.optJSONArray("docs") ?: return emptyList()
-        return (0 until docs.length()).mapNotNull { index ->
-            val doc = docs.optJSONObject(index) ?: return@mapNotNull null
-            val identifier = doc.optString("identifier").trim()
-            if (identifier.isBlank()) return@mapNotNull null
-            ArchiveTitle(
-                identifier = identifier,
-                title = doc.optString("title").ifBlank { "Untitled archive item" },
-                year = doc.optString("year").takeIf { it != "null" } ?: "",
-                creator = doc.optString("creator").takeIf { it != "null" } ?: "",
-                description = doc.optString("description").takeIf { it != "null" }?.replace(Regex("<[^>]*>"), " ")?.take(420) ?: ""
-            )
+        "&rows=40&page=1&output=json"
+
+    fun request(endpoint: String, scrape: Boolean): List<ArchiveTitle> {
+        val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 15000
+            readTimeout = 25000
+            setRequestProperty("Accept", "application/json")
+            setRequestProperty("User-Agent", "MAGIX-Stream-Android/1.0")
         }
-    } finally {
-        connection.disconnect()
+        try {
+            val status = connection.responseCode
+            val input = if (status in 200..299) connection.inputStream else connection.errorStream
+            val body = input?.bufferedReader()?.use { it.readText() }.orEmpty()
+            if (status !in 200..299) throw java.io.IOException("Internet Archive returned HTTP $status")
+            val root = JSONObject(body)
+            val docs = if (scrape) root.optJSONArray("items") else root.optJSONObject("response")?.optJSONArray("docs")
+            if (docs == null) throw java.io.IOException("Unexpected Internet Archive response")
+            return (0 until docs.length()).mapNotNull { index ->
+                val doc = docs.optJSONObject(index) ?: return@mapNotNull null
+                val identifier = doc.optString("identifier").trim()
+                if (identifier.isBlank()) return@mapNotNull null
+                val descriptionValue = doc.opt("description")
+                val description = when (descriptionValue) {
+                    is org.json.JSONArray -> (0 until descriptionValue.length()).joinToString(" ") { descriptionValue.optString(it) }
+                    is String -> descriptionValue
+                    else -> ""
+                }
+                ArchiveTitle(
+                    identifier = identifier,
+                    title = doc.optString("title").ifBlank { "Untitled archive item" },
+                    year = doc.optString("year").takeIf { it != "null" } ?: "",
+                    creator = doc.opt("creator").let { value ->
+                        when (value) {
+                            is org.json.JSONArray -> value.optString(0)
+                            is String -> value
+                            else -> ""
+                        }
+                    },
+                    description = description.replace(Regex("<[^>]*>"), " ").replace(Regex("\\s+"), " ").take(420)
+                )
+            }
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    return try {
+        request(scrapeUrl, true)
+    } catch (_: Exception) {
+        request(advancedUrl, false)
     }
 }
