@@ -31,13 +31,19 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalContentColor
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.cast.CastPlayer
+import androidx.media3.cast.MediaRouteButton
+import androidx.media3.cast.rememberMediaRouteButtonState
 import androidx.media3.common.MediaItem
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import java.net.URL
@@ -275,7 +281,7 @@ fun MagixStreamApp() {
                             }
                         }
                         "Films" -> OpenFilmsScreen(onPlay = { openItem(it) })
-                        "Series" -> ArchiveCatalogueScreen(initialCategory = "TV episodes")
+                        "Series" -> ArchiveCatalogueScreen(initialCategory = "TV series")
                         "TV Guide" -> EpgScreen(channels)
                         "Profile" -> {
                             PageHeader("Profiles", "Choose a viewing profile on this device")
@@ -496,19 +502,24 @@ fun StreamRow(item: StreamItem, onClick: () -> Unit, trailing: @Composable (() -
     }
 }
 
+@OptIn(UnstableApi::class)
 @Composable
 fun PlayerScreen(item: StreamItem, onBack: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val activity = context as? ComponentActivity
     var fullScreen by remember { mutableStateOf(false) }
-    val player = remember(item.url) {
+    val localPlayer = remember(item.url) {
         ExoPlayer.Builder(context).build().apply {
             setMediaItem(MediaItem.fromUri(item.url))
             prepare()
             playWhenReady = true
         }
     }
-    DisposableEffect(player) { onDispose { player.release() } }
+    val player = remember(localPlayer) {
+        CastPlayer.Builder(context).setLocalPlayer(localPlayer).build()
+    }
+    val castButtonState = rememberMediaRouteButtonState()
+    DisposableEffect(localPlayer) { onDispose { localPlayer.release() } }
     DisposableEffect(fullScreen) {
         val decor = activity?.window?.decorView
         val oldOrientation = activity?.requestedOrientation
@@ -549,6 +560,9 @@ fun PlayerScreen(item: StreamItem, onBack: () -> Unit, modifier: Modifier = Modi
                     Text(item.name, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1)
                     Text("MAGIX Stream Player", color = Cyan, fontSize = 10.sp)
                 }
+                CompositionLocalProvider(LocalContentColor provides Cyan) {
+                    MediaRouteButton(modifier = Modifier.size(44.dp), state = castButtonState)
+                }
                 IconButton(onClick = { fullScreen = true }) {
                     Icon(Icons.Default.Fullscreen, "Enter full screen", tint = Cyan)
                 }
@@ -562,6 +576,9 @@ fun PlayerScreen(item: StreamItem, onBack: () -> Unit, modifier: Modifier = Modi
         } else {
             Row(Modifier.align(Alignment.TopEnd).padding(10.dp)
                 .background(Ink.copy(alpha = .65f), RoundedCornerShape(30.dp))) {
+                CompositionLocalProvider(LocalContentColor provides Cyan) {
+                    MediaRouteButton(modifier = Modifier.size(44.dp), state = castButtonState)
+                }
                 IconButton(onClick = { fullScreen = false }) {
                     Icon(Icons.Default.FullscreenExit, "Exit full screen", tint = Color.White)
                 }
