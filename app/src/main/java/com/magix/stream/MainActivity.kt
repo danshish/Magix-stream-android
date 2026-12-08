@@ -2,6 +2,8 @@ package com.magix.stream
 
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -30,6 +32,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
+import java.net.URL
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -62,6 +65,7 @@ fun MagixStreamApp() {
     var newName by remember { mutableStateOf("") }
     var newUrl by remember { mutableStateOf("") }
     var favourites by remember { mutableStateOf(setOf<String>()) }
+    var playlistLoading by remember { mutableStateOf(false) }
 
     fun persist() {
         prefs.edit().putString("channels", saveItems(channels))
@@ -83,6 +87,37 @@ fun MagixStreamApp() {
                 Toast.makeText(context, "Could not read playlist: ${e.message}", Toast.LENGTH_LONG).show()
             }
         }
+    }
+
+    fun loadEnglishPlaylist() {
+        if (playlistLoading) return
+        playlistLoading = true
+        Thread {
+            try {
+                val connection = URL("https://iptv-org.github.io/iptv/languages/eng.m3u").openConnection().apply {
+                    connectTimeout = 15000
+                    readTimeout = 30000
+                    setRequestProperty("User-Agent", "MAGIX Stream Android")
+                }
+                val body = connection.getInputStream().bufferedReader().use { it.readText() }
+                val parsed = parseM3u(body)
+                Handler(Looper.getMainLooper()).post {
+                    if (parsed.isNotEmpty()) {
+                        channels = (channels + parsed).distinctBy { it.url }
+                        persist()
+                        Toast.makeText(context, "Loaded ${parsed.size} English playlist entries", Toast.LENGTH_LONG).show()
+                    } else {
+                        Toast.makeText(context, "No stream entries were found in the playlist", Toast.LENGTH_LONG).show()
+                    }
+                    playlistLoading = false
+                }
+            } catch (e: Exception) {
+                Handler(Looper.getMainLooper()).post {
+                    playlistLoading = false
+                    Toast.makeText(context, "Playlist download failed: ${e.message}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }.start()
     }
 
     MaterialTheme(colorScheme = darkColorScheme(
@@ -154,6 +189,21 @@ fun MagixStreamApp() {
                                 }
                                 OutlinedButton(onClick = { addTo = "Live TV"; showAdd = true }) {
                                     Icon(Icons.Default.Add, null); Text(" Add channel")
+                                }
+                            }
+                            OutlinedButton(
+                                onClick = { loadEnglishPlaylist() },
+                                enabled = !playlistLoading,
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
+                            ) {
+                                if (playlistLoading) {
+                                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("Loading English playlist…")
+                                } else {
+                                    Icon(Icons.Default.Language, null)
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Load English public playlist")
                                 }
                             }
                             val filtered = channels.filter { it.name.contains(query, true) || it.group.contains(query, true) }
