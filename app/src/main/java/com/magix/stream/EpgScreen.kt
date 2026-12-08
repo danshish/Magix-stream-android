@@ -185,13 +185,15 @@ private fun downloadXmltv(url: String): EpgData {
     } finally { connection.disconnect() }
 }
 
-private fun parseXmltvTime(value: String): Long = try {
-    val cleaned = value.trim()
-    val format = when {
-        Regex("\\d{14}\\s+[+-]\\d{4}").matches(cleaned) -> SimpleDateFormat("yyyyMMddHHmmss Z", Locale.US)
-        Regex("\\d{14}").matches(cleaned) -> SimpleDateFormat("yyyyMMddHHmmss", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
-        else -> return 0L
-    }
-    format.isLenient = false
-    format.parse(cleaned)?.time ?: 0L
-} catch (_: Exception) { 0L }
+private fun parseXmltvTime(value: String): Long {
+    return try {
+        val cleaned = value.trim()
+        val format = when {
+            Regex("\\d{14}\\s+[+-]\\d{4}").matches(cleaned) -> SimpleDateFormat("yyyyMMddHHmmss Z", Locale.US)
+            Regex("\\d{14}").matches(cleaned) -> SimpleDateFormat("yyyyMMddHHmmss", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
+            else -> return 0L
+        }
+        format.isLenient = false
+        format.parse(cleaned)?.time ?: 0L
+    } catch (_: Exception) { 0L }
+}
