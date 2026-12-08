@@ -67,6 +67,56 @@ private val openFilms = listOf(
         licence = "Creative Commons Attribution 3.0 (CC BY 3.0)",
         sourceUrl = "https://mango.blender.org/",
         artwork = listOf(Color(0xFF26334C), Color(0xFF6D3B72))
+    ),
+    OpenFilm(
+        title = "Elephants Dream",
+        year = "2006",
+        genre = "Animation • Sci-fi",
+        description = "Two unusual characters explore a strange and seemingly endless machine.",
+        credit = "Blender Foundation / Orange Open Movie Project",
+        licence = "Open movie • check official project page for licence terms",
+        sourceUrl = "https://orange.blender.org/",
+        artwork = listOf(Color(0xFF34435B), Color(0xFF9B653D))
+    ),
+    OpenFilm(
+        title = "Cosmos Laundromat: First Cycle",
+        year = "2015",
+        genre = "Animation • Fantasy",
+        description = "A sheep meets a mysterious salesman who offers him the chance to experience another life.",
+        credit = "Blender Foundation / Blender Institute",
+        licence = "Open movie • check official project page for licence terms",
+        sourceUrl = "https://studio.blender.org/projects/cosmos-laundromat/",
+        artwork = listOf(Color(0xFF274D55), Color(0xFF6E477E))
+    ),
+    OpenFilm(
+        title = "Spring",
+        year = "2019",
+        genre = "Animation • Fantasy",
+        description = "A shepherd girl and her dog face ancient spirits to continue the cycle of life.",
+        credit = "Blender Studio",
+        licence = "Open movie • check official project page for licence terms",
+        sourceUrl = "https://studio.blender.org/films/spring/",
+        artwork = listOf(Color(0xFF46664C), Color(0xFF9A7651))
+    ),
+    OpenFilm(
+        title = "Coffee Run",
+        year = "2020",
+        genre = "Animation • Drama",
+        description = "A young woman runs through memories of a past relationship in this short animated film.",
+        credit = "Blender Studio",
+        licence = "Open movie • check official project page for licence terms",
+        sourceUrl = "https://studio.blender.org/films/coffee-run/",
+        artwork = listOf(Color(0xFF634C3B), Color(0xFF9A536B))
+    ),
+    OpenFilm(
+        title = "Sprite Fright",
+        year = "2021",
+        genre = "Animation • Comedy • Horror",
+        description = "A group of teenagers discover that the peaceful-looking forest has a mischievous secret.",
+        credit = "Blender Studio",
+        licence = "Open movie • check official project page for licence terms",
+        sourceUrl = "https://studio.blender.org/films/sprite-fright/",
+        artwork = listOf(Color(0xFF28533F), Color(0xFF704D8A))
     )
 )
 
@@ -161,9 +211,9 @@ fun OpenFilmsScreen(onPlay: (StreamItem) -> Unit) {
                             }
                             TextButton(onClick = {
                                 runCatching {
-                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://creativecommons.org/licenses/by/3.0/")))
+                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(film.sourceUrl)))
                                 }
-                            }) { Text("Licence") }
+                            }) { Text("Rights & details") }
                         }
                     }
                 }
