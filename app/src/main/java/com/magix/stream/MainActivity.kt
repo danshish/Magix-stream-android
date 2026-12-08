@@ -43,7 +43,7 @@ import kotlinx.coroutines.delay
 import org.json.JSONArray
 import org.json.JSONObject
 
-data class StreamItem(val name: String, val url: String, val group: String = "My playlist")
+data class StreamItem(val name: String, val url: String, val group: String = "My playlist", val tvgId: String = "")
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -285,10 +285,7 @@ fun MagixStreamApp() {
                             if (filtered.isEmpty()) EmptyState("No series added yet", "Add an authorised episode stream. Catalogue discovery is the next phase.")
                             else LazyColumn { items(filtered) { StreamRow(it, onClick = { openItem(it) }) } }
                         }
-                        "TV Guide" -> {
-                            PageHeader("TV Guide", "What's on now and next")
-                            EmptyState("Programme guide not connected yet", "The EPG screen is ready. A verified XMLTV guide URL must be configured before programme times are shown.")
-                        }
+                        "TV Guide" -> EpgScreen(channels)
                         "Profile" -> {
                             PageHeader("Profiles", "Choose a viewing profile on this device")
                             listOf("Main profile", "Kids profile", "Guest profile").forEach { name ->
@@ -533,14 +530,18 @@ fun parseM3u(content: String): List<StreamItem> {
     val result = mutableListOf<StreamItem>()
     var name = "Channel"
     var group = "Imported playlist"
+    var lastExtinf = ""
     content.lineSequence().forEach { raw ->
         val line = raw.trim()
         if (line.startsWith("#EXTINF", true)) {
+            lastExtinf = line
             name = line.substringAfter(",", "Channel").trim().ifBlank { "Channel" }
             group = Regex("group-title=\\\"([^\\\"]*)\\\"").find(line)?.groupValues?.getOrNull(1) ?: "Imported playlist"
         } else if (line.startsWith("https://") || line.startsWith("http://")) {
-            result += StreamItem(name, line, group)
+            val tvgId = Regex("tvg-id=\\\"([^\\\"]*)\\\"").find(lastExtinf)?.groupValues?.getOrNull(1).orEmpty()
+            result += StreamItem(name, line, group, tvgId)
             name = "Channel"
+            lastExtinf = ""
         }
     }
     return result
@@ -550,12 +551,12 @@ fun loadItems(raw: String): List<StreamItem> = try {
     val arr = JSONArray(raw)
     (0 until arr.length()).map { i ->
         val o = arr.getJSONObject(i)
-        StreamItem(o.optString("name"), o.optString("url"), o.optString("group"))
+        StreamItem(o.optString("name"), o.optString("url"), o.optString("group"), o.optString("tvgId"))
     }
 } catch (_: Exception) { emptyList() }
 
 fun saveItems(items: List<StreamItem>): String {
     val arr = JSONArray()
-    items.forEach { arr.put(JSONObject().put("name", it.name).put("url", it.url).put("group", it.group)) }
+    items.forEach { arr.put(JSONObject().put("name", it.name).put("url", it.url).put("group", it.group).put("tvgId", it.tvgId)) }
     return arr.toString()
 }
