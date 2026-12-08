@@ -273,18 +273,7 @@ fun MagixStreamApp() {
                             }
                         }
                         "Films" -> OpenFilmsScreen(onPlay = { openItem(it) })
-                        "Series" -> {
-                            PageHeader("TV series", "Your series and episode library")
-                            SearchBox(query, { query = it })
-                            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-                                OutlinedButton(onClick = { addTo = "Series"; showAdd = true }) {
-                                    Icon(Icons.Default.Add, null); Text(" Add series or episode")
-                                }
-                            }
-                            val filtered = films.filter { it.group.contains("series", true) && it.name.contains(query, true) }
-                            if (filtered.isEmpty()) EmptyState("No series added yet", "Add an authorised episode stream. Catalogue discovery is the next phase.")
-                            else LazyColumn { items(filtered) { StreamRow(it, onClick = { openItem(it) }) } }
-                        }
+                        "Series" -> ArchiveCatalogueScreen(initialCategory = "TV episodes")
                         "TV Guide" -> EpgScreen(channels)
                         "Profile" -> {
                             PageHeader("Profiles", "Choose a viewing profile on this device")
