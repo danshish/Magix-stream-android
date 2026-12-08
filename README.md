@@ -1,32 +1,30 @@
 # MAGIX Stream — Android
 
-Native Android streaming app starter using AndroidX Media3 (ExoPlayer).
+Native Android streaming app for Android phones, including Moto G17. Built with Kotlin, Jetpack Compose and AndroidX Media3.
 
-## Included
-- Dark purple/cyan MAGIX interface
-- Live TV and Films sections
-- Import M3U/M3U8 playlists through Android's document picker
-- Add individual HTTPS stream URLs
-- In-app HLS/MP4 playback using Media3
-- Search, favourites, and local playlist persistence
-- GitHub Actions workflow for a debug APK
-
-## Content and licensing
-No channel credentials, paid playlists, or pirated streams are included. Add only playlists and URLs you own or are authorised to access. This player does not bypass DRM or provider authentication.
+## Current app features
+- MAGIX dark purple/cyan interface and animated 8-second intro.
+- Live TV, Films, Series, TV Guide, Favourites and Profile navigation.
+- Automatic English-language community playlist sync and M3U/M3U8 import.
+- Automatic channel categorisation (News, Sport, Kids, Music, Movies, Documentaries, Entertainment and General).
+- In-app HLS/MP4 playback with Media3.
+- Local playlist storage, persistent favourites, recently watched history and on-device profile selection.
+- Media3 session and Cast dependencies included for the next Chromecast integration step.
 
 ## Build
-Open this folder in Android Studio, allow Gradle sync, then run the app on an Android device. GitHub Actions builds app-debug.apk and uploads it as an Actions artifact on pushes to main or manual dispatch.
+Open this folder in Android Studio with JDK 17 and Android SDK 35, allow Gradle sync, then build the debug APK. GitHub Actions should build and upload an APK artifact on pushes to main if Actions are enabled for the repository.
 
-## First-run test
-1. Install the debug APK.
-2. Import an authorised .m3u/.m3u8 playlist or add a direct HTTPS HLS/MP4 URL.
-3. Tap an entry to play it inside the app.
-4. Add films/episodes using direct media URLs you are licensed to stream.
+## Content rights and commercial use
+- The English M3U directory is a community index, not a blanket licence. Verify each broadcaster/stream's rights and terms before enabling it in a monetised public release.
+- Only add films, series and live streams that you own or are explicitly authorised to distribute/link to in the UK and other territories where the app is offered.
+- Internet Archive rights vary by individual item. Verify the specific file, edition and licence before adding it; uploader metadata is not a guarantee.
+- TMDB provides catalogue metadata and artwork, not film playback. Its free developer API is for non-commercial use and requires attribution. Because MAGIX Stream is planned to use advertising and subscriptions, obtain a commercial licence from TMDB before using its data/images in a revenue-generating release: https://developer.themoviedb.org/docs/faq.
+- No pirated streams, paid playlist credentials, DRM circumvention or unauthorised re-hosting.
 
-## Planned follow-up
-- EPG XMLTV guide
-- Android TV / remote navigation
-- Cast and picture-in-picture
-- Licensed provider integrations and DRM where authorised
-- Artwork, genres, watch progress and recommendations
-- Release signing and production APK
+## Upgrade status
+Implemented in this update: Series navigation and episode list, local profile selection, persistent watch history, persistent favourites, and Media3 Cast/session dependencies.
+
+Still to implement and test: real XMLTV EPG ingestion and now/next guide; licensed film/series metadata and playback-provider integrations; Chromecast session UI and remote playback; full per-profile isolation and parental restrictions; server-backed account sync; Google Play Billing and ad SDK with consent/privacy; release signing and Moto G17 device testing.
+
+## Monetisation
+The app is intended to have a free tier supported by ads and a premium subscription tier. Billing, ad serving, consent, server-side entitlement validation and consumer disclosures must be completed and tested before any paid public release.
