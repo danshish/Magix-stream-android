@@ -9,12 +9,15 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -23,9 +26,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -33,6 +38,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import java.net.URL
+import kotlinx.coroutines.delay
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -66,6 +72,7 @@ fun MagixStreamApp() {
     var newUrl by remember { mutableStateOf("") }
     var favourites by remember { mutableStateOf(setOf<String>()) }
     var playlistLoading by remember { mutableStateOf(false) }
+    var showIntro by remember { mutableStateOf(true) }
 
     fun persist() {
         prefs.edit().putString("channels", saveItems(channels))
@@ -105,7 +112,7 @@ fun MagixStreamApp() {
                     if (parsed.isNotEmpty()) {
                         channels = (channels + parsed).distinctBy { it.url }
                         persist()
-                        Toast.makeText(context, "Loaded ${parsed.size} English playlist entries", Toast.LENGTH_LONG).show()
+                        Toast.makeText(context, "MAGIX Stream synced ${parsed.size} English channels", Toast.LENGTH_LONG).show()
                     } else {
                         Toast.makeText(context, "No stream entries were found in the playlist", Toast.LENGTH_LONG).show()
                     }
@@ -120,11 +127,16 @@ fun MagixStreamApp() {
         }.start()
     }
 
+    LaunchedEffect(Unit) { loadEnglishPlaylist() }
+    LaunchedEffect(Unit) { delay(8000); showIntro = false }
+
     MaterialTheme(colorScheme = darkColorScheme(
         background = Ink, surface = Panel, primary = Purple, secondary = Cyan,
         onBackground = Color.White, onSurface = Color.White
     )) {
-        Scaffold(
+        if (showIntro) {
+            MagixIntroScreen()
+        } else Scaffold(
             containerColor = Ink,
             topBar = {
                 TopAppBar(
@@ -181,7 +193,7 @@ fun MagixStreamApp() {
                             else LazyColumn { items(recent) { StreamRow(it, onClick = { selected = it }) } }
                         }
                         "Live TV" -> {
-                            PageHeader("Live television", "Add an authorised M3U playlist to get started")
+                            PageHeader("Live television", "English channels sync automatically when the app opens")
                             SearchBox(query, { query = it })
                             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Button(onClick = { playlistPicker.launch(arrayOf("*/*")) }) {
@@ -191,23 +203,20 @@ fun MagixStreamApp() {
                                     Icon(Icons.Default.Add, null); Text(" Add channel")
                                 }
                             }
-                            OutlinedButton(
-                                onClick = { loadEnglishPlaylist() },
-                                enabled = !playlistLoading,
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
-                            ) {
-                                if (playlistLoading) {
-                                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                                    Spacer(Modifier.width(8.dp))
-                                    Text("Loading English playlist…")
-                                } else {
-                                    Icon(Icons.Default.Language, null)
-                                    Spacer(Modifier.width(6.dp))
-                                    Text("Load English public playlist")
+                            if (playlistLoading) {
+                                Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    CircularProgressIndicator(modifier = Modifier.size(15.dp), strokeWidth = 2.dp, color = Cyan)
+                                    Spacer(Modifier.width(9.dp))
+                                    Text("Syncing your channel guide…", color = Color.LightGray, fontSize = 12.sp)
+                                }
+                            } else {
+                                TextButton(onClick = { loadEnglishPlaylist() }, modifier = Modifier.padding(start = 12.dp)) {
+                                    Icon(Icons.Default.Refresh, null, tint = Cyan)
+                                    Text(" Refresh channel list", color = Cyan)
                                 }
                             }
                             val filtered = channels.filter { it.name.contains(query, true) || it.group.contains(query, true) }
-                            if (filtered.isEmpty()) EmptyState("No channels yet", "Import an M3U/M3U8 playlist from a provider authorised to distribute its streams.")
+                            if (filtered.isEmpty()) EmptyState("Getting your channels ready", "MAGIX Stream loads its built-in English community playlist automatically. You can also add your own authorised streams.")
                             else LazyColumn { items(filtered) { StreamRow(it, onClick = { selected = it }, trailing = {
                                 IconButton(onClick = { favourites = favourites + it.url }) {
                                     Icon(Icons.Default.FavoriteBorder, null, tint = Cyan)
@@ -260,6 +269,68 @@ fun MagixStreamApp() {
                 dismissButton = { TextButton(onClick = { showAdd = false }) { Text("Cancel") } },
                 containerColor = Panel
             )
+        }
+    }
+}
+
+
+@Composable
+fun MagixIntroScreen() {
+    val transition = rememberInfiniteTransition(label = "magix_intro")
+    val pulse by transition.animateFloat(
+        initialValue = 0.88f, targetValue = 1.08f,
+        animationSpec = infiniteRepeatable(tween(1250, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "logo_pulse"
+    )
+    val orbit by transition.animateFloat(
+        initialValue = 0f, targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(4200, easing = LinearEasing)),
+        label = "orbit"
+    )
+    val progress by animateFloatAsState(
+        targetValue = 1f,
+        animationSpec = tween(8000, easing = LinearEasing),
+        label = "intro_progress"
+    )
+    Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF050510), Color(0xFF17102F), Color(0xFF071A2B)))),
+        contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val center = androidx.compose.ui.geometry.Offset(size.width / 2f, size.height * .40f)
+            drawCircle(Purple.copy(alpha = .13f), size.minDimension * .39f, center)
+            drawCircle(Cyan.copy(alpha = .09f), size.minDimension * .31f, center, style = Stroke(width = 3.dp.toPx()))
+            drawCircle(Purple.copy(alpha = .20f), size.minDimension * .43f, center, style = Stroke(width = 1.5.dp.toPx()))
+            val angle = Math.toRadians(orbit.toDouble())
+            val orbitPoint = androidx.compose.ui.geometry.Offset(
+                center.x + kotlin.math.cos(angle).toFloat() * size.minDimension * .39f,
+                center.y + kotlin.math.sin(angle).toFloat() * size.minDimension * .39f
+            )
+            drawCircle(Cyan, 6.dp.toPx(), orbitPoint)
+        }
+        Column(Modifier.fillMaxWidth().padding(horizontal = 34.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.size((148 * pulse).dp).background(
+                Brush.linearGradient(listOf(Color(0xFFB04CFF), Color(0xFF5730C9), Color(0xFF08CFEA))),
+                RoundedCornerShape(38.dp)
+            ), contentAlignment = Alignment.Center) {
+                Icon(Icons.Default.LiveTv, contentDescription = "MAGIX Stream", tint = Color.White, modifier = Modifier.size(88.dp))
+                Box(Modifier.align(Alignment.BottomEnd).padding(10.dp).size(38.dp)
+                    .background(Color(0xFF080817), CircleShape), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Default.PlayArrow, null, tint = Cyan, modifier = Modifier.size(29.dp))
+                }
+            }
+            Spacer(Modifier.height(34.dp))
+            Text("MAGIX", color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Black, letterSpacing = 6.sp)
+            Text("STREAM", color = Cyan, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 8.sp)
+            Spacer(Modifier.height(12.dp))
+            Text("YOUR ENTERTAINMENT. UNLIMITED POSSIBILITIES.", color = Color.LightGray,
+                fontSize = 9.sp, letterSpacing = 1.2.sp, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(54.dp))
+            Box(Modifier.fillMaxWidth().height(5.dp).background(Color.White.copy(alpha = .12f), CircleShape)) {
+                Box(Modifier.fillMaxWidth(progress).fillMaxHeight()
+                    .background(Brush.horizontalGradient(listOf(Purple, Cyan)), CircleShape))
+            }
+            Spacer(Modifier.height(14.dp))
+            Text("POWERING UP YOUR EXPERIENCE", color = Color.White.copy(alpha = .72f),
+                fontSize = 10.sp, letterSpacing = 2.sp)
         }
     }
 }
