@@ -262,7 +262,7 @@ fun ArchiveCatalogueScreen(initialCategory: String = "Films") {
         }
 
         Text(
-            "Discovery is not streaming permission. Internet Archive rights vary by item; Wikimedia Commons licences vary by file. TVmaze supplies programme metadata, not episode video. MAGIX only enables playback for media files that have been separately verified and approved for the relevant territories.",
+            "TV programme metadata: TVmaze (CC BY-SA), https://www.tvmaze.com. Discovery is not streaming permission. Internet Archive rights vary by item; Wikimedia Commons licences vary by file. TVmaze supplies programme metadata, not episode video. MAGIX only enables playback for media files that have been separately verified and approved for the relevant territories.",
             color = Color(0xFF9AA3B5), fontSize = 10.sp,
             modifier = Modifier.padding(top = 5.dp, bottom = 12.dp)
         )
