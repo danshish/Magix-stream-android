@@ -169,7 +169,7 @@ fun MagixStreamApp() {
             },
             bottomBar = {
                 if (selected == null) NavigationBar(containerColor = Panel, contentColor = Color.White) {
-                    listOf("Home", "Discover", "Live TV", "Films", "Series", "TV Guide", "Favourites", "Profile").forEach { item ->
+                    listOf("Home", "Live TV", "Films", "Series", "More").forEach { item ->
                         val icon = when (item) {
                             "Home" -> Icons.Default.Home
                             "Discover" -> Icons.Default.Explore
@@ -177,7 +177,7 @@ fun MagixStreamApp() {
                             "Films" -> Icons.Default.Movie
                             "Series" -> Icons.Default.Tv
                             "TV Guide" -> Icons.Default.CalendarMonth
-                            "Profile" -> Icons.Default.Person
+                            "More" -> Icons.Default.Menu
                             else -> Icons.Default.Favorite
                         }
                         NavigationBarItem(
@@ -295,11 +295,37 @@ fun MagixStreamApp() {
                             if (history.isEmpty()) EmptyState("Nothing watched yet", "Start playing authorised content and it will appear here.")
                             else LazyColumn { items(history) { StreamRow(it, onClick = { openItem(it) }) } }
                         }
-                        else -> {
+                        "More" -> {
+                            PageHeader("More", "Your MAGIX Stream library and settings")
+                            val destinations = listOf(
+                                "Discover" to Icons.Default.Explore,
+                                "TV Guide" to Icons.Default.CalendarMonth,
+                                "Favourites" to Icons.Default.Favorite,
+                                "Profile" to Icons.Default.Person
+                            )
+                            destinations.forEach { (destination, destinationIcon) ->
+                                Row(
+                                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp)
+                                        .background(Panel, RoundedCornerShape(14.dp))
+                                        .clickable { tab = destination }
+                                        .padding(16.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(destinationIcon, null, tint = Cyan)
+                                    Spacer(Modifier.width(12.dp))
+                                    Text(destination, color = Color.White, modifier = Modifier.weight(1f))
+                                    Icon(Icons.Default.ChevronRight, null, tint = Color.LightGray)
+                                }
+                            }
+                        }
+                        "Favourites" -> {
                             PageHeader("Favourites", "Your saved channels and films")
                             val all = (channels + films).filter { it.url in favourites }
                             if (all.isEmpty()) EmptyState("Nothing saved yet", "Use the heart beside a channel to save it here.")
                             else LazyColumn { items(all) { StreamRow(it, onClick = { openItem(it) }) } }
+                        }
+                        else -> {
+                            PageHeader("Your library", "Choose a section from More")
                         }
                     }
                 }
