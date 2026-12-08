@@ -92,8 +92,8 @@ fun ArchiveCatalogueScreen(initialCategory: String = "Films") {
                 val outcome = withContext(Dispatchers.IO) {
                     searchCatalogues(category, source, submittedQuery, page)
                 }
-                results = if (page == 0) outcome.items else
-                    (results + outcome.items).distinctBy { it.sourceName + ":" + it.identifier }
+                results = (if (page == 0) outcome.items else
+                    (results + outcome.items).distinctBy { it.sourceName + ":" + it.identifier }).take(1000)
                 warnings = outcome.warnings
                 hasMore = outcome.items.isNotEmpty() && results.size < 1000 &&
                     !(source == CatalogueSource.TVMAZE && submittedQuery.isNotBlank())
