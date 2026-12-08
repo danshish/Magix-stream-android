@@ -167,9 +167,10 @@ fun MagixStreamApp() {
             },
             bottomBar = {
                 NavigationBar(containerColor = Panel, contentColor = Color.White) {
-                    listOf("Home", "Live TV", "Films", "Series", "TV Guide", "Favourites", "Profile").forEach { item ->
+                    listOf("Home", "Discover", "Live TV", "Films", "Series", "TV Guide", "Favourites", "Profile").forEach { item ->
                         val icon = when (item) {
                             "Home" -> Icons.Default.Home
+                            "Discover" -> Icons.Default.Explore
                             "Live TV" -> Icons.Default.LiveTv
                             "Films" -> Icons.Default.Movie
                             "Series" -> Icons.Default.Tv
@@ -208,6 +209,7 @@ fun MagixStreamApp() {
                             if (recent.isEmpty()) EmptyState("Your watchlist starts here", "Import an authorised IPTV playlist or add a film URL.")
                             else LazyColumn { items(recent) { StreamRow(it, onClick = { openItem(it) }) } }
                         }
+                        "Discover" -> ArchiveCatalogueScreen()
                         "Live TV" -> {
                             PageHeader("Live television", "English channels sync automatically when the app opens")
                             SearchBox(query, { query = it })
