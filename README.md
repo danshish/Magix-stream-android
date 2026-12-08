@@ -30,3 +30,17 @@ Still to implement and test: real XMLTV EPG ingestion and now/next guide; licens
 
 ## Monetisation
 The app is intended to have a free tier supported by ads and a premium subscription tier. Billing, ad serving, consent, server-side entitlement validation and consumer disclosures must be completed and tested before any paid public release.
+
+
+## Open Cinema
+
+The Films tab includes a curated open-licensed film shelf. Big Buck Bunny can be played inside MAGIX Stream; its credit and CC BY 3.0 licence are shown in the app. Sintel and Tears of Steel link to their official Blender project pages until a verified direct playback file is configured.
+
+The Internet Archive Discover tab remains a discovery catalogue only. A listing there is not proof of distribution rights, so unreviewed items are not automatically playable.
+
+Open-film credits:
+- Big Buck Bunny (2008): © copyright 2008, Blender Foundation / www.bigbuckbunny.org — CC BY 3.0.
+- Sintel (2010): © copyright Blender Foundation / durian.blender.org — CC BY 3.0.
+- Tears of Steel (2012): (CC) Blender Foundation / mango.blender.org — CC BY 3.0.
+
+Licence: https://creativecommons.org/licenses/by/3.0/
