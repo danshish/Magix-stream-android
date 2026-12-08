@@ -26,7 +26,7 @@ Open this folder in Android Studio with JDK 17 and Android SDK 35, allow Gradle 
 ## Upgrade status
 Implemented in previous updates: Series navigation and episode list, local profile selection, persistent watch history, persistent favourites, and Media3 Cast/session dependencies. Implemented in this update: Internet Archive Discover catalogue with search, category filters and official source-page links.
 
-Still to implement and test: real XMLTV EPG ingestion and now/next guide; licensed film/series metadata and playback-provider integrations; Chromecast session UI and remote playback; full per-profile isolation and parental restrictions; server-backed account sync; Google Play Billing and ad SDK with consent/privacy; release signing and Moto G17 device testing.
+Implemented in 1.0.3: XMLTV now/next guide screen with editable guide URL, compressed XMLTV support, playlist tvg-id retention and channel matching; Series tab opens the TV episode discovery catalogue. Still to implement and test: stronger series rights verification and in-app playback for individually cleared episodes; licensed film/series metadata and playback-provider integrations; Chromecast session UI and remote playback; full per-profile isolation and parental restrictions; server-backed account sync; Google Play Billing and ad SDK with consent/privacy; release signing and Moto G17 device testing.
 
 ## Monetisation
 The app is intended to have a free tier supported by ads and a premium subscription tier. Billing, ad serving, consent, server-side entitlement validation and consumer disclosures must be completed and tested before any paid public release.
