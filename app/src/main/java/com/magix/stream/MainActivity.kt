@@ -2,6 +2,8 @@ package com.magix.stream
 
 import android.net.Uri
 import android.os.Bundle
+import android.content.pm.ActivityInfo
+import android.view.View
 import android.os.Handler
 import android.os.Looper
 import android.widget.Toast
@@ -152,7 +154,7 @@ fun MagixStreamApp() {
         } else Scaffold(
             containerColor = Ink,
             topBar = {
-                TopAppBar(
+                if (selected == null) TopAppBar(
                     title = {
                         Column {
                             Text("MAGIX", color = Cyan, fontWeight = FontWeight.Black, letterSpacing = 3.sp, fontSize = 13.sp)
@@ -166,7 +168,7 @@ fun MagixStreamApp() {
                 )
             },
             bottomBar = {
-                NavigationBar(containerColor = Panel, contentColor = Color.White) {
+                if (selected == null) NavigationBar(containerColor = Panel, contentColor = Color.White) {
                     listOf("Home", "Discover", "Live TV", "Films", "Series", "TV Guide", "Favourites", "Profile").forEach { item ->
                         val icon = when (item) {
                             "Home" -> Icons.Default.Home
@@ -471,6 +473,8 @@ fun StreamRow(item: StreamItem, onClick: () -> Unit, trailing: @Composable (() -
 @Composable
 fun PlayerScreen(item: StreamItem, onBack: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
+    val activity = context as? ComponentActivity
+    var fullScreen by remember { mutableStateOf(false) }
     val player = remember(item.url) {
         ExoPlayer.Builder(context).build().apply {
             setMediaItem(MediaItem.fromUri(item.url))
@@ -479,25 +483,64 @@ fun PlayerScreen(item: StreamItem, onBack: () -> Unit, modifier: Modifier = Modi
         }
     }
     DisposableEffect(player) { onDispose { player.release() } }
-    Column(modifier.fillMaxSize().background(Color.Black)) {
-        Row(Modifier.fillMaxWidth().background(Ink).padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, null, tint = Color.White) }
-            Column(Modifier.weight(1f)) {
-                Text(item.name, color = Color.White, fontWeight = FontWeight.Bold)
-                Text("MAGIX Stream Player", color = Cyan, fontSize = 10.sp)
-            }
+    DisposableEffect(fullScreen) {
+        val decor = activity?.window?.decorView
+        val oldOrientation = activity?.requestedOrientation
+        if (fullScreen) {
+            decor?.systemUiVisibility = (View.SYSTEM_UI_FLAG_FULLSCREEN or
+                View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
+                View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or
+                View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN)
+            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        } else {
+            decor?.systemUiVisibility = View.SYSTEM_UI_FLAG_VISIBLE
+            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         }
+        onDispose {
+            decor?.systemUiVisibility = View.SYSTEM_UI_FLAG_VISIBLE
+            if (oldOrientation != null) activity?.requestedOrientation = oldOrientation
+        }
+    }
+    Box(modifier.fillMaxSize().background(Color.Black)) {
         AndroidView(
             factory = { ctx -> PlayerView(ctx).apply {
                 this.player = player
                 useController = true
                 setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
+                setKeepContentOnPlayerReset(true)
             } },
             update = { it.player = player },
-            modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)
+            modifier = Modifier.fillMaxSize()
         )
-        Text("If playback fails, check that the provider URL is current, reachable and licensed for your account.",
-            color = Color.LightGray, fontSize = 12.sp, modifier = Modifier.padding(16.dp))
+        if (!fullScreen) {
+            Row(
+                Modifier.align(Alignment.TopStart).fillMaxWidth()
+                    .background(Ink.copy(alpha = .94f)).padding(horizontal = 6.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, null, tint = Color.White) }
+                Column(Modifier.weight(1f)) {
+                    Text(item.name, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text("MAGIX Stream Player", color = Cyan, fontSize = 10.sp)
+                }
+                IconButton(onClick = { fullScreen = true }) {
+                    Icon(Icons.Default.Fullscreen, "Enter full screen", tint = Cyan)
+                }
+            }
+            Text(
+                "If playback fails, check that the source is reachable and authorised.",
+                color = Color.White.copy(alpha = .75f), fontSize = 11.sp,
+                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                    .background(Ink.copy(alpha = .8f)).padding(10.dp)
+            )
+        } else {
+            Row(Modifier.align(Alignment.TopEnd).padding(10.dp)
+                .background(Ink.copy(alpha = .65f), RoundedCornerShape(30.dp))) {
+                IconButton(onClick = { fullScreen = false }) {
+                    Icon(Icons.Default.FullscreenExit, "Exit full screen", tint = Color.White)
+                }
+            }
+        }
     }
 }
 
