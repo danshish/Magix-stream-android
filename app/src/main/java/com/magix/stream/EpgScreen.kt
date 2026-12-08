@@ -18,7 +18,6 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-import org.json.JSONObject
 import org.xmlpull.v1.XmlPullParser
 import org.xmlpull.v1.XmlPullParserFactory
 import java.net.HttpURLConnection
@@ -30,12 +29,14 @@ import java.util.TimeZone
 import java.util.zip.GZIPInputStream
 
 private data class EpgProgramme(val channelId: String, val title: String, val description: String, val start: Long, val stop: Long)
+private data class EpgData(val programmes: List<EpgProgramme>, val channelAliases: Map<String, String>)
 
 @Composable
 fun EpgScreen(channels: List<StreamItem>) {
     val defaultUrl = "https://github.com/noodlemctwoodle/epg-guide/releases/latest/download/guide.xml.gz"
     var epgUrl by remember { mutableStateOf(defaultUrl) }
     var programmes by remember { mutableStateOf<List<EpgProgramme>>(emptyList()) }
+    var aliases by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var refresh by remember { mutableIntStateOf(0) }
@@ -45,10 +46,14 @@ fun EpgScreen(channels: List<StreamItem>) {
         loading = true
         error = null
         try {
-            programmes = withContext(Dispatchers.IO) { downloadXmltv(epgUrl) }
-            if (programmes.isEmpty()) error = "The guide downloaded but contained no programme entries."
+            val data = withContext(Dispatchers.IO) { downloadXmltv(epgUrl) }
+            programmes = data.programmes
+            aliases = data.channelAliases
+            if (programmes.isEmpty()) error = "The guide loaded, but it contains no programme entries."
         } catch (e: Exception) {
-            error = "Couldn't load the guide. Check the connection or try another XMLTV URL."
+            error = "Guide download failed: ${e.message?.take(100) ?: "check the URL and connection"}"
+            programmes = emptyList()
+            aliases = emptyMap()
         } finally { loading = false }
     }
     LaunchedEffect(Unit) {
@@ -58,10 +63,16 @@ fun EpgScreen(channels: List<StreamItem>) {
         }
     }
 
-    val currentByChannel = programmes.filter { it.start <= now && it.stop > now }.groupBy { it.channelId }
-    val upcomingByChannel = programmes.filter { it.start > now }.groupBy { it.channelId }
+    val currentByChannel = programmes.filter { it.start <= now && it.stop > now }.groupBy { normalizeEpgKey(it.channelId) }
+    val upcomingByChannel = programmes.filter { it.start > now }.groupBy { normalizeEpgKey(it.channelId) }
     val matched = channels.mapNotNull { channel ->
-        val keys = listOf(channel.tvgId, channel.name).filter { it.isNotBlank() }
+        val keys = buildList {
+            if (channel.tvgId.isNotBlank()) add(normalizeEpgKey(channel.tvgId))
+            if (channel.name.isNotBlank()) add(normalizeEpgKey(channel.name))
+            aliases.forEach { (displayName, channelId) ->
+                if (normalizeEpgKey(displayName) in this) add(normalizeEpgKey(channelId))
+            }
+        }.distinct()
         val current = keys.firstNotNullOfOrNull { key -> currentByChannel[key]?.firstOrNull() }
         val next = keys.firstNotNullOfOrNull { key -> upcomingByChannel[key]?.minByOrNull { it.start } }
         if (current == null && next == null) null else Triple(channel, current, next)
@@ -84,8 +95,8 @@ fun EpgScreen(channels: List<StreamItem>) {
         }
         if (error != null) Text(error!!, color = Color(0xFFFFB4AB), fontSize = 12.sp,
             modifier = Modifier.padding(vertical = 8.dp))
-        if (!loading && matched.isEmpty() && error == null) {
-            Text("No channels matched yet. Matching uses playlist tvg-id first, then channel name. Check that your playlist has tvg-id values and the guide covers those channels.",
+        if (!loading && programmes.isNotEmpty() && matched.isEmpty()) {
+            Text("Guide data loaded (${programmes.size} programmes), but none match your playlist yet. Matching uses tvg-id and channel display names. Some streams may not have listings in this guide.",
                 color = Color.LightGray, fontSize = 13.sp, modifier = Modifier.padding(vertical = 14.dp))
         }
         LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp), contentPadding = PaddingValues(bottom = 20.dp)) {
@@ -109,23 +120,31 @@ fun EpgScreen(channels: List<StreamItem>) {
     }
 }
 
+private fun normalizeEpgKey(value: String): String = value.lowercase(Locale.UK).filter { it.isLetterOrDigit() }
+
 private fun timeLabel(timestamp: Long): String =
     SimpleDateFormat("HH:mm", Locale.UK).apply { timeZone = TimeZone.getDefault() }.format(Date(timestamp))
 
-private fun downloadXmltv(url: String): List<EpgProgramme> {
+private fun downloadXmltv(url: String): EpgData {
     val connection = (URL(url).openConnection() as HttpURLConnection).apply {
         connectTimeout = 20000
-        readTimeout = 45000
-        setRequestProperty("User-Agent", "MAGIX-Stream-Android")
+        readTimeout = 60000
+        setRequestProperty("User-Agent", "MAGIX-Stream-Android/1.0")
+        setRequestProperty("Accept", "application/xml,text/xml,application/gzip,*/*")
     }
     try {
+        val status = connection.responseCode
+        if (status !in 200..299) throw java.io.IOException("HTTP $status from guide provider")
         val raw = connection.inputStream
-        val stream = if (url.substringBefore('?').endsWith(".gz", true)) GZIPInputStream(raw) else raw
+        val stream = if (url.substringBefore('?').endsWith(".gz", true) || connection.contentEncoding.equals("gzip", true)) GZIPInputStream(raw) else raw
         val parser = XmlPullParserFactory.newInstance().newPullParser()
         parser.setInput(stream, "UTF-8")
         val result = mutableListOf<EpgProgramme>()
+        val aliases = mutableMapOf<String, String>()
+        var inChannel = false
+        var channelId = ""
         var event = parser.eventType
-        var channel = ""
+        var programmeChannel = ""
         var title = ""
         var description = ""
         var start = 0L
@@ -133,8 +152,17 @@ private fun downloadXmltv(url: String): List<EpgProgramme> {
         while (event != XmlPullParser.END_DOCUMENT) {
             when (event) {
                 XmlPullParser.START_TAG -> when (parser.name) {
+                    "channel" -> {
+                        inChannel = true
+                        channelId = parser.getAttributeValue(null, "id").orEmpty()
+                    }
+                    "display-name" -> if (inChannel) {
+                        val display = parser.nextText().trim()
+                        if (display.isNotBlank() && channelId.isNotBlank()) aliases[display] = channelId
+                    }
                     "programme" -> {
-                        channel = parser.getAttributeValue(null, "channel").orEmpty()
+                        inChannel = false
+                        programmeChannel = parser.getAttributeValue(null, "channel").orEmpty()
                         start = parseXmltvTime(parser.getAttributeValue(null, "start").orEmpty())
                         stop = parseXmltvTime(parser.getAttributeValue(null, "stop").orEmpty())
                         title = ""
@@ -143,19 +171,27 @@ private fun downloadXmltv(url: String): List<EpgProgramme> {
                     "title" -> title = parser.nextText().trim()
                     "desc" -> description = parser.nextText().trim().take(500)
                 }
-                XmlPullParser.END_TAG -> if (parser.name == "programme" && channel.isNotBlank() && title.isNotBlank() && start > 0L && stop > start) {
-                    result += EpgProgramme(channel, title, description, start, stop)
+                XmlPullParser.END_TAG -> when (parser.name) {
+                    "channel" -> inChannel = false
+                    "programme" -> if (programmeChannel.isNotBlank() && title.isNotBlank() && start > 0L && stop > start) {
+                        result += EpgProgramme(programmeChannel, title, description, start, stop)
+                    }
                 }
             }
             event = parser.next()
         }
         stream.close()
-        return result
+        return EpgData(result, aliases)
     } finally { connection.disconnect() }
 }
 
 private fun parseXmltvTime(value: String): Long = try {
-    val format = SimpleDateFormat("yyyyMMddHHmmss Z", Locale.US)
+    val cleaned = value.trim()
+    val format = when {
+        Regex("\\d{14}\\s+[+-]\\d{4}").matches(cleaned) -> SimpleDateFormat("yyyyMMddHHmmss Z", Locale.US)
+        Regex("\\d{14}").matches(cleaned) -> SimpleDateFormat("yyyyMMddHHmmss", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
+        else -> return 0L
+    }
     format.isLenient = false
-    format.parse(value.trim())?.time ?: 0L
+    format.parse(cleaned)?.time ?: 0L
 } catch (_: Exception) { 0L }
