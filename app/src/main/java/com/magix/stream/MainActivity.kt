@@ -1,0 +1,354 @@
+package com.magix.stream
+
+import android.net.Uri
+import android.os.Bundle
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.MediaItem
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.PlayerView
+import org.json.JSONArray
+import org.json.JSONObject
+
+data class StreamItem(val name: String, val url: String, val group: String = "My playlist")
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent { MagixStreamApp() }
+    }
+}
+
+private val Ink = Color(0xFF090914)
+private val Panel = Color(0xFF17172A)
+private val Purple = Color(0xFF8B5CF6)
+private val Cyan = Color(0xFF22D3EE)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MagixStreamApp() {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("magix_stream", 0) }
+    var channels by remember { mutableStateOf(loadItems(prefs.getString("channels", "[]") ?: "[]")) }
+    var films by remember { mutableStateOf(loadItems(prefs.getString("films", "[]") ?: "[]")) }
+    var selected by remember { mutableStateOf<StreamItem?>(null) }
+    var tab by remember { mutableStateOf("Home") }
+    var query by remember { mutableStateOf("") }
+    var showAdd by remember { mutableStateOf(false) }
+    var addTo by remember { mutableStateOf("Live TV") }
+    var newName by remember { mutableStateOf("") }
+    var newUrl by remember { mutableStateOf("") }
+    var favourites by remember { mutableStateOf(setOf<String>()) }
+
+    fun persist() {
+        prefs.edit().putString("channels", saveItems(channels))
+            .putString("films", saveItems(films)).apply()
+    }
+
+    val playlistPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) {
+            try {
+                context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { reader ->
+                    val parsed = parseM3u(reader.readText())
+                    if (parsed.isNotEmpty()) {
+                        channels = (channels + parsed).distinctBy { it.url }
+                        persist()
+                        Toast.makeText(context, "Imported ${parsed.size} channels", Toast.LENGTH_LONG).show()
+                    } else Toast.makeText(context, "No playable entries found", Toast.LENGTH_LONG).show()
+                }
+            } catch (e: Exception) {
+                Toast.makeText(context, "Could not read playlist: ${e.message}", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    MaterialTheme(colorScheme = darkColorScheme(
+        background = Ink, surface = Panel, primary = Purple, secondary = Cyan,
+        onBackground = Color.White, onSurface = Color.White
+    )) {
+        Scaffold(
+            containerColor = Ink,
+            topBar = {
+                TopAppBar(
+                    title = {
+                        Column {
+                            Text("MAGIX", color = Cyan, fontWeight = FontWeight.Black, letterSpacing = 3.sp, fontSize = 13.sp)
+                            Text("STREAM", color = Color.White, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.5.sp)
+                        }
+                    },
+                    actions = { IconButton(onClick = { playlistPicker.launch(arrayOf("*/*")) }) {
+                        Icon(Icons.Default.PlaylistAdd, "Import playlist", tint = Cyan)
+                    } },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = Ink)
+                )
+            },
+            bottomBar = {
+                NavigationBar(containerColor = Panel, contentColor = Color.White) {
+                    listOf("Home", "Live TV", "Films", "Favourites").forEach { item ->
+                        val icon = when (item) {
+                            "Home" -> Icons.Default.Home
+                            "Live TV" -> Icons.Default.LiveTv
+                            "Films" -> Icons.Default.Movie
+                            else -> Icons.Default.Favorite
+                        }
+                        NavigationBarItem(
+                            selected = tab == item,
+                            onClick = { tab = item; selected = null },
+                            icon = { Icon(icon, contentDescription = item) },
+                            label = { Text(item, fontSize = 10.sp) },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = Cyan, selectedTextColor = Cyan,
+                                indicatorColor = Purple.copy(alpha = .22f),
+                                unselectedIconColor = Color.LightGray,
+                                unselectedTextColor = Color.LightGray
+                            )
+                        )
+                    }
+                }
+            }
+        ) { padding ->
+            if (selected != null) {
+                PlayerScreen(selected!!, onBack = { selected = null }, modifier = Modifier.padding(padding))
+            } else {
+                Column(Modifier.fillMaxSize().padding(padding)) {
+                    when (tab) {
+                        "Home" -> {
+                            HeroBanner(
+                                onLive = { tab = "Live TV" }, onFilms = { tab = "Films" },
+                                onImport = { playlistPicker.launch(arrayOf("*/*")) }
+                            )
+                            SectionTitle("Your library")
+                            val recent = (channels + films).take(5)
+                            if (recent.isEmpty()) EmptyState("Your watchlist starts here", "Import an authorised IPTV playlist or add a film URL.")
+                            else LazyColumn { items(recent) { StreamRow(it, onClick = { selected = it }) } }
+                        }
+                        "Live TV" -> {
+                            PageHeader("Live television", "Add an authorised M3U playlist to get started")
+                            SearchBox(query, { query = it })
+                            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(onClick = { playlistPicker.launch(arrayOf("*/*")) }) {
+                                    Icon(Icons.Default.UploadFile, null); Spacer(Modifier.width(6.dp)); Text("Import M3U")
+                                }
+                                OutlinedButton(onClick = { addTo = "Live TV"; showAdd = true }) {
+                                    Icon(Icons.Default.Add, null); Text(" Add channel")
+                                }
+                            }
+                            val filtered = channels.filter { it.name.contains(query, true) || it.group.contains(query, true) }
+                            if (filtered.isEmpty()) EmptyState("No channels yet", "Import an M3U/M3U8 playlist from a provider authorised to distribute its streams.")
+                            else LazyColumn { items(filtered) { StreamRow(it, onClick = { selected = it }, trailing = {
+                                IconButton(onClick = { favourites = favourites + it.url }) {
+                                    Icon(Icons.Default.FavoriteBorder, null, tint = Cyan)
+                                }
+                            }) } }
+                        }
+                        "Films" -> {
+                            PageHeader("Films & series", "Your personal authorised media library")
+                            SearchBox(query, { query = it })
+                            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                                OutlinedButton(onClick = { addTo = "Films"; showAdd = true }) {
+                                    Icon(Icons.Default.Add, null); Text(" Add film or episode")
+                                }
+                            }
+                            val filtered = films.filter { it.name.contains(query, true) }
+                            if (filtered.isEmpty()) EmptyState("Your library is ready", "Add a direct MP4 or HLS URL for content you own or are licensed to stream.")
+                            else LazyColumn { items(filtered) { StreamRow(it, onClick = { selected = it }) } }
+                        }
+                        else -> {
+                            PageHeader("Favourites", "Your saved channels and films")
+                            val all = (channels + films).filter { it.url in favourites }
+                            if (all.isEmpty()) EmptyState("Nothing saved yet", "Use the heart beside a channel to save it here.")
+                            else LazyColumn { items(all) { StreamRow(it, onClick = { selected = it }) } }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (showAdd) {
+            AlertDialog(
+                onDismissRequest = { showAdd = false },
+                title = { Text("Add $addTo") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedTextField(newName, { newName = it }, label = { Text("Name") }, singleLine = true)
+                        OutlinedTextField(newUrl, { newUrl = it }, label = { Text("Stream URL (https://)") }, singleLine = true)
+                        Text("Only add streams you own or are authorised to access.", color = Color.LightGray, fontSize = 12.sp)
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        if (newName.isNotBlank() && newUrl.startsWith("https://")) {
+                            val item = StreamItem(newName.trim(), newUrl.trim(), "Added by you")
+                            if (addTo == "Films") films = films + item else channels = channels + item
+                            persist(); newName = ""; newUrl = ""; showAdd = false
+                        } else Toast.makeText(context, "Enter a name and a valid HTTPS URL", Toast.LENGTH_SHORT).show()
+                    }) { Text("Save") }
+                },
+                dismissButton = { TextButton(onClick = { showAdd = false }) { Text("Cancel") } },
+                containerColor = Panel
+            )
+        }
+    }
+}
+
+@Composable
+fun HeroBanner(onLive: () -> Unit, onFilms: () -> Unit, onImport: () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().padding(16.dp)
+            .background(Brush.linearGradient(listOf(Color(0xFF29204D), Color(0xFF102A3A), Color(0xFF17172A))), RoundedCornerShape(24.dp))
+            .padding(20.dp)
+    ) {
+        Text("YOUR ENTERTAINMENT.", color = Cyan, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+        Spacer(Modifier.height(8.dp))
+        Text("Everything on\none screen.", color = Color.White, fontSize = 29.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 34.sp)
+        Spacer(Modifier.height(8.dp))
+        Text("Live channels. Films. Your library.", color = Color.LightGray, fontSize = 13.sp)
+        Spacer(Modifier.height(16.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = onLive) { Icon(Icons.Default.LiveTv, null); Text(" Live TV") }
+            OutlinedButton(onClick = onFilms) { Icon(Icons.Default.Movie, null); Text(" Films") }
+        }
+        TextButton(onClick = onImport) { Text("＋ Import an authorised playlist", color = Cyan) }
+    }
+}
+
+@Composable
+fun PageHeader(title: String, subtitle: String) {
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+        Text(title, color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+        Text(subtitle, color = Color.LightGray, fontSize = 12.sp)
+    }
+}
+
+@Composable
+fun SectionTitle(title: String) {
+    Text(title, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+}
+
+@Composable
+fun SearchBox(value: String, onChange: (String) -> Unit) {
+    OutlinedTextField(
+        value, onChange, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        placeholder = { Text("Search channels and titles") },
+        leadingIcon = { Icon(Icons.Default.Search, null) }, singleLine = true,
+        shape = RoundedCornerShape(16.dp)
+    )
+}
+
+@Composable
+fun EmptyState(title: String, body: String) {
+    Column(Modifier.fillMaxWidth().padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Icon(Icons.Default.Tv, null, tint = Purple, modifier = Modifier.size(46.dp))
+        Spacer(Modifier.height(12.dp))
+        Text(title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+        Spacer(Modifier.height(6.dp))
+        Text(body, color = Color.LightGray, fontSize = 13.sp)
+    }
+}
+
+@Composable
+fun StreamRow(item: StreamItem, onClick: () -> Unit, trailing: @Composable (() -> Unit)? = null) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp)
+            .background(Panel, RoundedCornerShape(14.dp)).padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(Modifier.size(42.dp).background(Purple.copy(alpha = .2f), RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+            Icon(Icons.Default.PlayArrow, null, tint = Cyan)
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(item.name, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(item.group, color = Color.LightGray, fontSize = 11.sp)
+        }
+        trailing?.invoke()
+        Icon(Icons.Default.ChevronRight, null, tint = Color.Gray)
+    }
+}
+
+@Composable
+fun PlayerScreen(item: StreamItem, onBack: () -> Unit, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val player = remember(item.url) {
+        ExoPlayer.Builder(context).build().apply {
+            setMediaItem(MediaItem.fromUri(item.url))
+            prepare()
+            playWhenReady = true
+        }
+    }
+    DisposableEffect(player) { onDispose { player.release() } }
+    Column(modifier.fillMaxSize().background(Color.Black)) {
+        Row(Modifier.fillMaxWidth().background(Ink).padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, null, tint = Color.White) }
+            Column(Modifier.weight(1f)) {
+                Text(item.name, color = Color.White, fontWeight = FontWeight.Bold)
+                Text("MAGIX Stream Player", color = Cyan, fontSize = 10.sp)
+            }
+        }
+        AndroidView(
+            factory = { ctx -> PlayerView(ctx).apply {
+                this.player = player
+                useController = true
+                setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
+            } },
+            update = { it.player = player },
+            modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)
+        )
+        Text("If playback fails, check that the provider URL is current, reachable and licensed for your account.",
+            color = Color.LightGray, fontSize = 12.sp, modifier = Modifier.padding(16.dp))
+    }
+}
+
+fun parseM3u(content: String): List<StreamItem> {
+    val result = mutableListOf<StreamItem>()
+    var name = "Channel"
+    var group = "Imported playlist"
+    content.lineSequence().forEach { raw ->
+        val line = raw.trim()
+        if (line.startsWith("#EXTINF", true)) {
+            name = line.substringAfter(",", "Channel").trim().ifBlank { "Channel" }
+            group = Regex("group-title=\\\"([^\\\"]*)\\\"").find(line)?.groupValues?.getOrNull(1) ?: "Imported playlist"
+        } else if (line.startsWith("https://") || line.startsWith("http://")) {
+            result += StreamItem(name, line, group)
+            name = "Channel"
+        }
+    }
+    return result
+}
+
+fun loadItems(raw: String): List<StreamItem> = try {
+    val arr = JSONArray(raw)
+    (0 until arr.length()).map { i ->
+        val o = arr.getJSONObject(i)
+        StreamItem(o.optString("name"), o.optString("url"), o.optString("group"))
+    }
+} catch (_: Exception) { emptyList() }
+
+fun saveItems(items: List<StreamItem>): String {
+    val arr = JSONArray()
+    items.forEach { arr.put(JSONObject().put("name", it.name).put("url", it.url).put("group", it.group)) }
+    return arr.toString()
+}
