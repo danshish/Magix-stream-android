@@ -98,7 +98,7 @@ fun MagixStreamApp() {
                 context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { reader ->
                     val parsed = parseM3u(reader.readText())
                     if (parsed.isNotEmpty()) {
-                        channels = (channels + parsed).distinctBy { it.url }
+                        channels = (parsed + channels).distinctBy { it.url }
                         persist()
                         Toast.makeText(context, "Imported ${parsed.size} channels", Toast.LENGTH_LONG).show()
                     } else Toast.makeText(context, "No playable entries found", Toast.LENGTH_LONG).show()
@@ -123,7 +123,7 @@ fun MagixStreamApp() {
                 val parsed = parseM3u(body)
                 Handler(Looper.getMainLooper()).post {
                     if (parsed.isNotEmpty()) {
-                        channels = (channels + parsed).distinctBy { it.url }
+                        channels = (parsed + channels).distinctBy { it.url }
                         persist()
                         Toast.makeText(context, "MAGIX Stream synced ${parsed.size} English channels", Toast.LENGTH_LONG).show()
                     } else {
