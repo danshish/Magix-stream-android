@@ -46,9 +46,9 @@ private enum class ArchiveCategory(val label: String, val query: String) {
 }
 
 @Composable
-fun ArchiveCatalogueScreen() {
+fun ArchiveCatalogueScreen(initialCategory: String = "Films") {
     val context = LocalContext.current
-    var category by remember { mutableStateOf(ArchiveCategory.FILMS) }
+    var category by remember { mutableStateOf(ArchiveCategory.entries.firstOrNull { it.label == initialCategory } ?: ArchiveCategory.FILMS) }
     var searchText by remember { mutableStateOf("") }
     var results by remember { mutableStateOf<List<ArchiveTitle>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
