@@ -2,6 +2,8 @@ package com.magix.stream
 
 import android.content.Intent
 import android.net.Uri
+import coil.compose.AsyncImage
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -120,14 +122,23 @@ fun ArchiveCatalogueScreen(initialCategory: String = "Films") {
                 modifier = Modifier.padding(16.dp))
             else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp), contentPadding = PaddingValues(bottom = 20.dp)) {
                 items(results, key = { it.identifier }) { item ->
-                    Column(
+                    Row(
                         Modifier.fillMaxWidth().background(Color(0xFF17172A), RoundedCornerShape(16.dp))
                             .clickable {
                                 runCatching {
                                     context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.detailsUrl)))
                                 }
-                            }.padding(14.dp)
+                            }.padding(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
+                        AsyncImage(
+                            model = "https://archive.org/services/img/${item.identifier}",
+                            contentDescription = "${item.title} poster",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.width(104.dp).height(138.dp)
+                                .background(Color(0xFF292943), RoundedCornerShape(10.dp))
+                        )
+                        Column(Modifier.weight(1f)) {
                         Text(item.title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
                             maxLines = 2, overflow = TextOverflow.Ellipsis)
                         val meta = listOf(item.year, item.creator).filter { it.isNotBlank() }.joinToString(" • ")
@@ -147,6 +158,7 @@ fun ArchiveCatalogueScreen(initialCategory: String = "Films") {
                                 Icon(Icons.Default.OpenInNew, null, modifier = Modifier.size(15.dp))
                             }
                         }
+                        }
                     }
                 }
             }
@@ -161,30 +173,51 @@ fun ArchiveCatalogueScreen(initialCategory: String = "Films") {
 }
 
 private fun searchInternetArchive(query: String): List<ArchiveTitle> {
-    val fields = "identifier,title,year,creator,description"
-    val encodedQuery = URLEncoder.encode(query, "UTF-8")
-    val scrapeUrl = "https://archive.org/services/search/v1/scrape?q=$encodedQuery&fields=$fields&count=40"
-    val advancedUrl = "https://archive.org/advancedsearch.php?q=$encodedQuery" +
-        "&fl%5B%5D=identifier&fl%5B%5D=title&fl%5B%5D=year&fl%5B%5D=creator&fl%5B%5D=description" +
-        "&rows=60&page=1&sort%5B%5D=downloads+desc&output=json"
-
-    fun request(endpoint: String, scrape: Boolean): List<ArchiveTitle> {
-        val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
-            requestMethod = "GET"
-            connectTimeout = 15000
-            readTimeout = 25000
-            setRequestProperty("Accept", "application/json")
-            setRequestProperty("User-Agent", "MAGIX-Stream-Android/1.0")
+    val candidates = buildList {
+        add(query)
+        when {
+            query.contains("television", true) || query.contains("episode", true) || query.contains("series", true) -> {
+                add("mediatype:movies AND subject:television")
+                add("mediatype:movies AND title:episode")
+                add("mediatype:movies AND subject:tv")
+            }
+            query.contains("documentary", true) -> {
+                add("mediatype:movies AND subject:documentary")
+                add("mediatype:movies AND title:documentary")
+            }
+            query.contains("animation", true) -> {
+                add("mediatype:movies AND subject:animation")
+                add("mediatype:movies AND subject:cartoons")
+            }
+            else -> {
+                add("mediatype:movies AND subject:film")
+                add("mediatype:movies AND title:film")
+            }
         }
+    }.distinct()
+    var lastError: Exception? = null
+    for (candidate in candidates) {
+        val encoded = URLEncoder.encode(candidate, "UTF-8")
+        val endpoint = "https://archive.org/advancedsearch.php?q=$encoded" +
+            "&fl%5B%5D=identifier&fl%5B%5D=title&fl%5B%5D=year&fl%5B%5D=creator&fl%5B%5D=description" +
+            "&rows=60&page=1&sort%5B%5D=downloads+desc&output=json"
         try {
-            val status = connection.responseCode
-            val input = if (status in 200..299) connection.inputStream else connection.errorStream
-            val body = input?.bufferedReader()?.use { it.readText() }.orEmpty()
-            if (status !in 200..299) throw java.io.IOException("Internet Archive returned HTTP $status")
-            val root = JSONObject(body)
-            val docs = if (scrape) root.optJSONArray("items") else root.optJSONObject("response")?.optJSONArray("docs")
-            if (docs == null) throw java.io.IOException("Unexpected Internet Archive response")
-            return (0 until docs.length()).mapNotNull { index ->
+            val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                instanceFollowRedirects = true
+                connectTimeout = 12000
+                readTimeout = 20000
+                setRequestProperty("Accept", "application/json")
+                setRequestProperty("User-Agent", "MAGIX-Stream-Android/1.0 (Android)")
+            }
+            val docs = try {
+                val status = connection.responseCode
+                if (status !in 200..299) throw java.io.IOException("Internet Archive HTTP $status")
+                val body = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                JSONObject(body).optJSONObject("response")?.optJSONArray("docs")
+                    ?: throw java.io.IOException("Unexpected Internet Archive response")
+            } finally { connection.disconnect() }
+            val parsed = (0 until docs.length()).mapNotNull { index ->
                 val doc = docs.optJSONObject(index) ?: return@mapNotNull null
                 val identifier = doc.optString("identifier").trim()
                 if (identifier.isBlank()) return@mapNotNull null
@@ -194,38 +227,19 @@ private fun searchInternetArchive(query: String): List<ArchiveTitle> {
                     is String -> descriptionValue
                     else -> ""
                 }
-                ArchiveTitle(
-                    identifier = identifier,
-                    title = doc.optString("title").ifBlank { "Untitled archive item" },
-                    year = doc.optString("year").takeIf { it != "null" } ?: "",
-                    creator = doc.opt("creator").let { value ->
-                        when (value) {
-                            is org.json.JSONArray -> value.optString(0)
-                            is String -> value
-                            else -> ""
-                        }
-                    },
-                    description = description.replace(Regex("<[^>]*>"), " ").replace(Regex("\\s+"), " ").take(420)
-                )
+                val creatorValue = doc.opt("creator")
+                val creator = when (creatorValue) {
+                    is org.json.JSONArray -> creatorValue.optString(0)
+                    is String -> creatorValue
+                    else -> ""
+                }
+                ArchiveTitle(identifier, doc.optString("title").ifBlank { "Untitled archive item" },
+                    doc.optString("year").takeIf { it != "null" } ?: "", creator,
+                    description.replace(Regex("<[^>]*>"), " ").replace(Regex("\\s+"), " ").take(420))
             }
-        } finally {
-            connection.disconnect()
-        }
+            if (parsed.isNotEmpty()) return parsed
+        } catch (e: Exception) { lastError = e }
     }
-
-    // Use the documented Advanced Search JSON endpoint first. The scrape endpoint
-    // has a different response shape and can return empty results on some queries.
-    val advanced = runCatching { request(advancedUrl, false) }.getOrDefault(emptyList())
-    if (advanced.isNotEmpty()) return advanced
-    val primary = runCatching { request(scrapeUrl, true) }.getOrDefault(emptyList())
-    if (primary.isNotEmpty()) return primary
-    if (query.contains("television", true) || query.contains("episode", true)) {
-        val broadQuery = "mediatype:movies AND subject:television"
-        val broadUrl = "https://archive.org/advancedsearch.php?q=" +
-            URLEncoder.encode(broadQuery, "UTF-8") +
-            "&fl%5B%5D=identifier&fl%5B%5D=title&fl%5B%5D=year&fl%5B%5D=creator&fl%5B%5D=description" +
-            "&rows=60&page=1&sort%5B%5D=downloads+desc&output=json"
-        return request(broadUrl, false)
-    }
+    if (lastError != null) throw java.io.IOException("Catalogue service unavailable: ${lastError.message?.take(90) ?: "network error"}", lastError)
     return emptyList()
 }
