@@ -72,13 +72,24 @@ fun MagixStreamApp() {
     var addTo by remember { mutableStateOf("Live TV") }
     var newName by remember { mutableStateOf("") }
     var newUrl by remember { mutableStateOf("") }
-    var favourites by remember { mutableStateOf(setOf<String>()) }
+    var favourites by remember { mutableStateOf(prefs.getStringSet("favourites", emptySet())?.toSet() ?: emptySet()) }
+    var history by remember { mutableStateOf(loadItems(prefs.getString("history", "[]") ?: "[]")) }
+    var profile by remember { mutableStateOf(prefs.getString("profile", "Main profile") ?: "Main profile") }
     var playlistLoading by remember { mutableStateOf(false) }
     var showIntro by remember { mutableStateOf(true) }
 
     fun persist() {
         prefs.edit().putString("channels", saveItems(channels))
-            .putString("films", saveItems(films)).apply()
+            .putString("films", saveItems(films))
+            .putString("history", saveItems(history))
+            .putStringSet("favourites", favourites)
+            .putString("profile", profile).apply()
+    }
+
+    fun openItem(item: StreamItem) {
+        selected = item
+        history = (listOf(item) + history.filterNot { it.url == item.url }).take(40)
+        persist()
     }
 
     val playlistPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
@@ -156,11 +167,14 @@ fun MagixStreamApp() {
             },
             bottomBar = {
                 NavigationBar(containerColor = Panel, contentColor = Color.White) {
-                    listOf("Home", "Live TV", "Films", "Favourites").forEach { item ->
+                    listOf("Home", "Live TV", "Films", "Series", "TV Guide", "Favourites", "Profile").forEach { item ->
                         val icon = when (item) {
                             "Home" -> Icons.Default.Home
                             "Live TV" -> Icons.Default.LiveTv
                             "Films" -> Icons.Default.Movie
+                            "Series" -> Icons.Default.Tv
+                            "TV Guide" -> Icons.Default.CalendarMonth
+                            "Profile" -> Icons.Default.Person
                             else -> Icons.Default.Favorite
                         }
                         NavigationBarItem(
@@ -190,9 +204,9 @@ fun MagixStreamApp() {
                                 onImport = { playlistPicker.launch(arrayOf("*/*")) }
                             )
                             SectionTitle("Your library")
-                            val recent = (channels + films).take(5)
+                            val recent = (history + channels + films).distinctBy { it.url }.take(5)
                             if (recent.isEmpty()) EmptyState("Your watchlist starts here", "Import an authorised IPTV playlist or add a film URL.")
-                            else LazyColumn { items(recent) { StreamRow(it, onClick = { selected = it }) } }
+                            else LazyColumn { items(recent) { StreamRow(it, onClick = { openItem(it) }) } }
                         }
                         "Live TV" -> {
                             PageHeader("Live television", "English channels sync automatically when the app opens")
@@ -246,8 +260,8 @@ fun MagixStreamApp() {
                                     grouped.forEach { (category, entries) ->
                                         item(key = "heading_$category") { SectionTitle("$category  ·  ${entries.size}") }
                                         items(entries, key = { it.url }) { channel ->
-                                            StreamRow(channel, onClick = { selected = channel }, trailing = {
-                                                IconButton(onClick = { favourites = favourites + channel.url }) {
+                                            StreamRow(channel, onClick = { openItem(channel) }, trailing = {
+                                                IconButton(onClick = { val updated = favourites + channel.url; favourites = updated; prefs.edit().putStringSet("favourites", updated).apply() }) {
                                                     Icon(Icons.Default.FavoriteBorder, null, tint = Cyan)
                                                 }
                                             })
@@ -257,22 +271,56 @@ fun MagixStreamApp() {
                             }
                         }
                         "Films" -> {
-                            PageHeader("Films & series", "Your personal authorised media library")
+                            PageHeader("Films", "Your personal authorised media library")
                             SearchBox(query, { query = it })
                             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
                                 OutlinedButton(onClick = { addTo = "Films"; showAdd = true }) {
                                     Icon(Icons.Default.Add, null); Text(" Add film or episode")
                                 }
                             }
-                            val filtered = films.filter { it.name.contains(query, true) }
+                            val filtered = films.filter { it.name.contains(query, true) && !it.group.contains("series", true) }
                             if (filtered.isEmpty()) EmptyState("Your library is ready", "Add a direct MP4 or HLS URL for content you own or are licensed to stream.")
-                            else LazyColumn { items(filtered) { StreamRow(it, onClick = { selected = it }) } }
+                            else LazyColumn { items(filtered) { StreamRow(it, onClick = { openItem(it) }) } }
+                        }
+                        "Series" -> {
+                            PageHeader("TV series", "Your series and episode library")
+                            SearchBox(query, { query = it })
+                            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                                OutlinedButton(onClick = { addTo = "Series"; showAdd = true }) {
+                                    Icon(Icons.Default.Add, null); Text(" Add series or episode")
+                                }
+                            }
+                            val filtered = films.filter { it.group.contains("series", true) && it.name.contains(query, true) }
+                            if (filtered.isEmpty()) EmptyState("No series added yet", "Add an authorised episode stream. Catalogue discovery is the next phase.")
+                            else LazyColumn { items(filtered) { StreamRow(it, onClick = { openItem(it) }) } }
+                        }
+                        "TV Guide" -> {
+                            PageHeader("TV Guide", "What's on now and next")
+                            EmptyState("Programme guide not connected yet", "The EPG screen is ready. A verified XMLTV guide URL must be configured before programme times are shown.")
+                        }
+                        "Profile" -> {
+                            PageHeader("Profiles", "Choose a viewing profile on this device")
+                            listOf("Main profile", "Kids profile", "Guest profile").forEach { name ->
+                                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
+                                    .background(Panel, RoundedCornerShape(14.dp)).clickable {
+                                        profile = name
+                                        prefs.edit().putString("profile", name).apply()
+                                    }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(if (name == "Kids profile") Icons.Default.ChildCare else Icons.Default.Person, null, tint = Cyan)
+                                    Spacer(Modifier.width(12.dp))
+                                    Text(name, color = Color.White, modifier = Modifier.weight(1f))
+                                    if (profile == name) Icon(Icons.Default.CheckCircle, null, tint = Cyan)
+                                }
+                            }
+                            SectionTitle("Recently watched")
+                            if (history.isEmpty()) EmptyState("Nothing watched yet", "Start playing authorised content and it will appear here.")
+                            else LazyColumn { items(history) { StreamRow(it, onClick = { openItem(it) }) } }
                         }
                         else -> {
                             PageHeader("Favourites", "Your saved channels and films")
                             val all = (channels + films).filter { it.url in favourites }
                             if (all.isEmpty()) EmptyState("Nothing saved yet", "Use the heart beside a channel to save it here.")
-                            else LazyColumn { items(all) { StreamRow(it, onClick = { selected = it }) } }
+                            else LazyColumn { items(all) { StreamRow(it, onClick = { openItem(it) }) } }
                         }
                     }
                 }
@@ -294,7 +342,7 @@ fun MagixStreamApp() {
                     TextButton(onClick = {
                         if (newName.isNotBlank() && newUrl.startsWith("https://")) {
                             val item = StreamItem(newName.trim(), newUrl.trim(), "Added by you")
-                            if (addTo == "Films") films = films + item else channels = channels + item
+                            if (addTo == "Films" || addTo == "Series") films = films + item else channels = channels + item
                             persist(); newName = ""; newUrl = ""; showAdd = false
                         } else Toast.makeText(context, "Enter a name and a valid HTTPS URL", Toast.LENGTH_SHORT).show()
                     }) { Text("Save") }
