@@ -33,7 +33,7 @@ private data class EpgData(val programmes: List<EpgProgramme>, val channelAliase
 
 @Composable
 fun EpgScreen(channels: List<StreamItem>) {
-    val defaultUrl = "https://github.com/noodlemctwoodle/epg-guide/releases/latest/download/guide.xml.gz"
+    val defaultUrl = "https://iptv-epg.org/files/epg-gb.xml"
     var epgUrl by remember { mutableStateOf(defaultUrl) }
     var programmes by remember { mutableStateOf<List<EpgProgramme>>(emptyList()) }
     var aliases by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
