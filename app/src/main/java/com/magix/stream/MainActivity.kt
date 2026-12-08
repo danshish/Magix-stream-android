@@ -15,6 +15,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
@@ -66,6 +67,7 @@ fun MagixStreamApp() {
     var selected by remember { mutableStateOf<StreamItem?>(null) }
     var tab by remember { mutableStateOf("Home") }
     var query by remember { mutableStateOf("") }
+    var selectedCategory by remember { mutableStateOf("All") }
     var showAdd by remember { mutableStateOf(false) }
     var addTo by remember { mutableStateOf("Live TV") }
     var newName by remember { mutableStateOf("") }
@@ -215,13 +217,44 @@ fun MagixStreamApp() {
                                     Text(" Refresh channel list", color = Cyan)
                                 }
                             }
-                            val filtered = channels.filter { it.name.contains(query, true) || it.group.contains(query, true) }
-                            if (filtered.isEmpty()) EmptyState("Getting your channels ready", "MAGIX Stream loads its built-in English community playlist automatically. You can also add your own authorised streams.")
-                            else LazyColumn { items(filtered) { StreamRow(it, onClick = { selected = it }, trailing = {
-                                IconButton(onClick = { favourites = favourites + it.url }) {
-                                    Icon(Icons.Default.FavoriteBorder, null, tint = Cyan)
+                            val searched = channels.filter { it.name.contains(query, true) || it.group.contains(query, true) }
+                            val categories = listOf("All") + searched.map { channelCategory(it) }.distinct().sorted()
+                            if (searched.isEmpty()) EmptyState("Getting your channels ready", "MAGIX Stream loads its built-in English community playlist automatically. You can also add your own authorised streams.")
+                            else {
+                                if (selectedCategory !in categories) selectedCategory = "All"
+                                LazyRow(
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                                    contentPadding = PaddingValues(horizontal = 14.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    items(categories) { category ->
+                                        FilterChip(
+                                            selected = selectedCategory == category,
+                                            onClick = { selectedCategory = category },
+                                            label = { Text(category) },
+                                            colors = FilterChipDefaults.filterChipColors(
+                                                selectedContainerColor = Purple.copy(alpha = .35f),
+                                                selectedLabelColor = Cyan,
+                                                labelColor = Color.LightGray
+                                            )
+                                        )
+                                    }
                                 }
-                            }) } }
+                                val filtered = searched.filter { selectedCategory == "All" || channelCategory(it) == selectedCategory }
+                                val grouped = filtered.groupBy { channelCategory(it) }.toSortedMap()
+                                LazyColumn {
+                                    grouped.forEach { (category, entries) ->
+                                        item(key = "heading_$category") { SectionTitle("$category  ·  ${entries.size}") }
+                                        items(entries, key = { it.url }) { channel ->
+                                            StreamRow(channel, onClick = { selected = channel }, trailing = {
+                                                IconButton(onClick = { favourites = favourites + channel.url }) {
+                                                    Icon(Icons.Default.FavoriteBorder, null, tint = Cyan)
+                                                }
+                                            })
+                                        }
+                                    }
+                                }
+                            }
                         }
                         "Films" -> {
                             PageHeader("Films & series", "Your personal authorised media library")
@@ -440,6 +473,20 @@ fun PlayerScreen(item: StreamItem, onBack: () -> Unit, modifier: Modifier = Modi
         )
         Text("If playback fails, check that the provider URL is current, reachable and licensed for your account.",
             color = Color.LightGray, fontSize = 12.sp, modifier = Modifier.padding(16.dp))
+    }
+}
+
+fun channelCategory(item: StreamItem): String {
+    val text = (item.name + " " + item.group).lowercase()
+    return when {
+        listOf("news", "bbc news", "sky news", "cnn", "al jazeera").any { it in text } -> "News"
+        listOf("sport", "sports", "football", "cricket", "rugby", "tennis", "espn", "sky sports").any { it in text } -> "Sport"
+        listOf("kids", "children", "cartoon", "disney", "nickelodeon", "cbeebies").any { it in text } -> "Kids"
+        listOf("music", "mtv", "vevo", "radio").any { it in text } -> "Music"
+        listOf("movie", "movies", "film", "cinema").any { it in text } -> "Movies"
+        listOf("documentary", "history", "discovery", "nature", "wildlife").any { it in text } -> "Documentaries"
+        listOf("entertainment", "drama", "comedy", "reality", "lifestyle").any { it in text } -> "Entertainment"
+        else -> "General"
     }
 }
 
