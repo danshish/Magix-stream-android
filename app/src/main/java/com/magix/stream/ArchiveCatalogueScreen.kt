@@ -43,6 +43,7 @@ private data class ArchiveTitle(
 private enum class ArchiveCategory(val label: String, val query: String) {
     FILMS("Films", "mediatype:movies AND (subject:film OR subject:short film)"),
     TV("TV episodes", "mediatype:movies AND (subject:television OR subject:tv OR title:episode OR title:series)"),
+    SERIES("TV series", "mediatype:movies AND (subject:television OR subject:tv OR title:series)"),
     DOCS("Documentaries", "mediatype:movies AND subject:documentary"),
     ANIMATION("Animation", "mediatype:movies AND (subject:animation OR subject:cartoons)")
 }
@@ -50,7 +51,7 @@ private enum class ArchiveCategory(val label: String, val query: String) {
 @Composable
 fun ArchiveCatalogueScreen(initialCategory: String = "Films") {
     val context = LocalContext.current
-    var category by remember { mutableStateOf(ArchiveCategory.entries.firstOrNull { it.label == initialCategory } ?: ArchiveCategory.FILMS) }
+    var category by remember { mutableStateOf(ArchiveCategory.entries.firstOrNull { it.label.equals(initialCategory, true) || (initialCategory.equals("Series", true) && it == ArchiveCategory.SERIES) } ?: ArchiveCategory.FILMS) }
     var searchText by remember { mutableStateOf("") }
     var results by remember { mutableStateOf<List<ArchiveTitle>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
@@ -79,9 +80,9 @@ fun ArchiveCatalogueScreen(initialCategory: String = "Films") {
     }
 
     Column(Modifier.fillMaxSize().background(Color(0xFF090914)).padding(horizontal = 14.dp)) {
-        Text("Discover", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold,
+        Text(if (category == ArchiveCategory.SERIES || category == ArchiveCategory.TV) "TV shows & episodes" else "Discover", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(top = 14.dp))
-        Text("Browse archival films, television and documentaries", color = Color.LightGray,
+        Text(if (category == ArchiveCategory.SERIES || category == ArchiveCategory.TV) "Explore television collections and episode archives" else "Browse archival films, television and documentaries", color = Color.LightGray,
             fontSize = 12.sp, modifier = Modifier.padding(top = 3.dp, bottom = 12.dp))
 
         OutlinedTextField(
@@ -178,8 +179,10 @@ private fun searchInternetArchive(query: String): List<ArchiveTitle> {
         when {
             query.contains("television", true) || query.contains("episode", true) || query.contains("series", true) -> {
                 add("mediatype:movies AND subject:television")
-                add("mediatype:movies AND title:episode")
                 add("mediatype:movies AND subject:tv")
+                add("mediatype:movies AND title:series")
+                add("mediatype:movies AND title:episode")
+                add("mediatype:movies AND collection:classic_tv")
             }
             query.contains("documentary", true) -> {
                 add("mediatype:movies AND subject:documentary")
