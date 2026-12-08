@@ -213,9 +213,14 @@ private fun searchInternetArchive(query: String): List<ArchiveTitle> {
         }
     }
 
-    return try {
-        request(scrapeUrl, true)
-    } catch (_: Exception) {
-        request(advancedUrl, false)
+    val primary = runCatching { request(scrapeUrl, true) }.getOrDefault(emptyList())
+    if (primary.isNotEmpty()) return primary
+    val advanced = runCatching { request(advancedUrl, false) }.getOrDefault(emptyList())
+    if (advanced.isNotEmpty()) return advanced
+    if (query.contains("television", true) || query.contains("episode", true)) {
+        val broad = URLEncoder.encode("mediatype:movies AND subject:television", "UTF-8")
+        val broadUrl = "https://archive.org/services/search/v1/scrape?q=$broad&fields=$fields&count=40"
+        return request(broadUrl, true)
     }
+    return emptyList()
 }
