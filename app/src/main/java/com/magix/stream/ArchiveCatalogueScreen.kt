@@ -40,7 +40,7 @@ private data class ArchiveTitle(
 
 private enum class ArchiveCategory(val label: String, val query: String) {
     FILMS("Films", "mediatype:movies AND (subject:film OR subject:short film)"),
-    TV("TV episodes", "mediatype:movies AND (subject:television OR title:episode OR title:series)"),
+    TV("TV episodes", "mediatype:movies AND (subject:television OR subject:tv OR title:episode OR title:series)"),
     DOCS("Documentaries", "mediatype:movies AND subject:documentary"),
     ANIMATION("Animation", "mediatype:movies AND (subject:animation OR subject:cartoons)")
 }
@@ -166,7 +166,7 @@ private fun searchInternetArchive(query: String): List<ArchiveTitle> {
     val scrapeUrl = "https://archive.org/services/search/v1/scrape?q=$encodedQuery&fields=$fields&count=40"
     val advancedUrl = "https://archive.org/advancedsearch.php?q=$encodedQuery" +
         "&fl%5B%5D=identifier&fl%5B%5D=title&fl%5B%5D=year&fl%5B%5D=creator&fl%5B%5D=description" +
-        "&rows=40&page=1&output=json"
+        "&rows=60&page=1&sort%5B%5D=downloads+desc&output=json"
 
     fun request(endpoint: String, scrape: Boolean): List<ArchiveTitle> {
         val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
@@ -213,14 +213,19 @@ private fun searchInternetArchive(query: String): List<ArchiveTitle> {
         }
     }
 
-    val primary = runCatching { request(scrapeUrl, true) }.getOrDefault(emptyList())
-    if (primary.isNotEmpty()) return primary
+    // Use the documented Advanced Search JSON endpoint first. The scrape endpoint
+    // has a different response shape and can return empty results on some queries.
     val advanced = runCatching { request(advancedUrl, false) }.getOrDefault(emptyList())
     if (advanced.isNotEmpty()) return advanced
+    val primary = runCatching { request(scrapeUrl, true) }.getOrDefault(emptyList())
+    if (primary.isNotEmpty()) return primary
     if (query.contains("television", true) || query.contains("episode", true)) {
-        val broad = URLEncoder.encode("mediatype:movies AND subject:television", "UTF-8")
-        val broadUrl = "https://archive.org/services/search/v1/scrape?q=$broad&fields=$fields&count=40"
-        return request(broadUrl, true)
+        val broadQuery = "mediatype:movies AND subject:television"
+        val broadUrl = "https://archive.org/advancedsearch.php?q=" +
+            URLEncoder.encode(broadQuery, "UTF-8") +
+            "&fl%5B%5D=identifier&fl%5B%5D=title&fl%5B%5D=year&fl%5B%5D=creator&fl%5B%5D=description" +
+            "&rows=60&page=1&sort%5B%5D=downloads+desc&output=json"
+        return request(broadUrl, false)
     }
     return emptyList()
 }
