@@ -272,18 +272,7 @@ fun MagixStreamApp() {
                                 }
                             }
                         }
-                        "Films" -> {
-                            PageHeader("Films", "Your personal authorised media library")
-                            SearchBox(query, { query = it })
-                            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-                                OutlinedButton(onClick = { addTo = "Films"; showAdd = true }) {
-                                    Icon(Icons.Default.Add, null); Text(" Add film or episode")
-                                }
-                            }
-                            val filtered = films.filter { it.name.contains(query, true) && !it.group.contains("series", true) }
-                            if (filtered.isEmpty()) EmptyState("Your library is ready", "Add a direct MP4 or HLS URL for content you own or are licensed to stream.")
-                            else LazyColumn { items(filtered) { StreamRow(it, onClick = { openItem(it) }) } }
-                        }
+                        "Films" -> OpenFilmsScreen(onPlay = { openItem(it) })
                         "Series" -> {
                             PageHeader("TV series", "Your series and episode library")
                             SearchBox(query, { query = it })
