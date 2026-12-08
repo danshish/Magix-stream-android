@@ -139,7 +139,10 @@ private fun downloadXmltv(url: String): EpgData {
         val stream = if (url.substringBefore('?').endsWith(".gz", true) || connection.contentEncoding.equals("gzip", true)) GZIPInputStream(raw) else raw
         val parser = XmlPullParserFactory.newInstance().newPullParser()
         parser.setInput(stream, "UTF-8")
-        val result = mutableListOf<EpgProgramme>()
+        // Keep only the current and nearest upcoming programme per channel.
+        // The combined guide is large; retaining every broadcast would waste phone memory.
+        val now = System.currentTimeMillis()
+        val byChannel = mutableMapOf<String, MutableList<EpgProgramme>>()
         val aliases = mutableMapOf<String, String>()
         var inChannel = false
         var channelId = ""
@@ -173,15 +176,23 @@ private fun downloadXmltv(url: String): EpgData {
                 }
                 XmlPullParser.END_TAG -> when (parser.name) {
                     "channel" -> inChannel = false
-                    "programme" -> if (programmeChannel.isNotBlank() && title.isNotBlank() && start > 0L && stop > start) {
-                        result += EpgProgramme(programmeChannel, title, description, start, stop)
+                    "programme" -> if (programmeChannel.isNotBlank() && title.isNotBlank() && start > 0L && stop > start && stop > now) {
+                        val entry = EpgProgramme(programmeChannel, title, description, start, stop)
+                        val list = byChannel.getOrPut(programmeChannel) { mutableListOf() }
+                        if (start <= now) {
+                            val existing = list.indexOfFirst { it.start <= now && it.stop > now }
+                            if (existing < 0) list.add(entry) else if (start > list[existing].start) list[existing] = entry
+                        } else {
+                            val existing = list.indexOfFirst { it.start > now }
+                            if (existing < 0) list.add(entry) else if (start < list[existing].start) list[existing] = entry
+                        }
                     }
                 }
             }
             event = parser.next()
         }
         stream.close()
-        return EpgData(result, aliases)
+        return EpgData(byChannel.values.flatten(), aliases)
     } finally { connection.disconnect() }
 }
 
