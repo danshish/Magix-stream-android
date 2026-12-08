@@ -5,7 +5,7 @@ plugins {
 }
 android {
     namespace = "com.magix.stream"
-    compileSdk = 35
+    compileSdk = 36
     defaultConfig {
         applicationId = "com.magix.stream"
         minSdk = 23
