@@ -11,6 +11,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -73,6 +74,8 @@ private val openFilms = listOf(
 fun OpenFilmsScreen(onPlay: (StreamItem) -> Unit) {
     val context = LocalContext.current
     var search by remember { mutableStateOf("") }
+    var browseMore by remember { mutableStateOf(false) }
+    if (browseMore) { ArchiveCatalogueScreen(initialCategory = "Films"); return }
     val visible = openFilms.filter {
         it.title.contains(search, true) || it.genre.contains(search, true) ||
             it.description.contains(search, true)
@@ -81,8 +84,13 @@ fun OpenFilmsScreen(onPlay: (StreamItem) -> Unit) {
     Column(Modifier.fillMaxSize().background(Color(0xFF090914))) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
             Text("Open cinema", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold)
-            Text("A small collection of films with reuse-friendly licences", color = Color.LightGray,
+            Text("Openly licensed picks, plus a wider archive to explore", color = Color.LightGray,
                 fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp, bottom = 12.dp))
+            OutlinedButton(onClick = { browseMore = true }, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Default.Explore, null)
+                Spacer(Modifier.width(8.dp))
+                Text("Browse more films")
+            }
             OutlinedTextField(
                 value = search,
                 onValueChange = { search = it },
