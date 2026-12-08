@@ -4,7 +4,9 @@ Native Android streaming app for Android phones, including Moto G17. Built with 
 
 ## Current app features
 - MAGIX dark purple/cyan interface and animated 8-second intro.
-- Live TV, Films, Series, TV Guide, Favourites and Profile navigation.
+- Live TV, Discover, Films, Series, TV Guide, Favourites and Profile navigation.
+- Discover catalogue backed by Internet Archive Advanced Search, with film, TV episode, documentary and animation categories and official source-page links.
+- Rights warning on archive results: discovery metadata does not grant permission to stream; in-app playback remains disabled for unreviewed catalogue items.
 - Automatic English-language community playlist sync and M3U/M3U8 import.
 - Automatic channel categorisation (News, Sport, Kids, Music, Movies, Documentaries, Entertainment and General).
 - In-app HLS/MP4 playback with Media3.
@@ -22,7 +24,7 @@ Open this folder in Android Studio with JDK 17 and Android SDK 35, allow Gradle 
 - No pirated streams, paid playlist credentials, DRM circumvention or unauthorised re-hosting.
 
 ## Upgrade status
-Implemented in this update: Series navigation and episode list, local profile selection, persistent watch history, persistent favourites, and Media3 Cast/session dependencies.
+Implemented in previous updates: Series navigation and episode list, local profile selection, persistent watch history, persistent favourites, and Media3 Cast/session dependencies. Implemented in this update: Internet Archive Discover catalogue with search, category filters and official source-page links.
 
 Still to implement and test: real XMLTV EPG ingestion and now/next guide; licensed film/series metadata and playback-provider integrations; Chromecast session UI and remote playback; full per-profile isolation and parental restrictions; server-backed account sync; Google Play Billing and ad SDK with consent/privacy; release signing and Moto G17 device testing.
 
